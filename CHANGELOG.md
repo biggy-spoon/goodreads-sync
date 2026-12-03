@@ -1,6 +1,31 @@
 # Changelog
 
-## 1.1.0-rc12 (unreleased)
+## 1.2.0-rc1 (unreleased)
+
+New configurability, built from an interview on what should be
+adjustable:
+
+- **Offline queue** (`gr_queue.lua`, new): when a push can't be sent
+  because you're offline, the latest intended state for that book
+  (shelf/progress/rating/finished-date) is merged into a persisted
+  queue instead of being dropped. It's flushed automatically on the
+  next natural trigger (reader-ready, a page-turn interval) once back
+  online; a genuine failure (not just being offline) marks that entry
+  and stops automatic retries for it, surfaced via `Sync queued now`
+  (manual, retries everything including past failures).
+- **Settings submenu**: push-every-N-pages (was a fixed 10), an
+  On-hold shelf name mapping (KOReader's On-hold status has no
+  built-in Goodreads equivalent; this lets you point it at a custom
+  exclusive shelf on your account), and a verbose-logging toggle for
+  easier `crash.log` debugging going forward.
+- **Pause sync**: a master switch, independent of being signed in,
+  that stops all activity without touching your cookie or book links.
+- **Per-book exclude**: "Don't sync this book" in the menu, for a book
+  you don't want touching your Goodreads account at all.
+- `gr_log.lua` (new): a thin logger wrapper gated on the verbose
+  setting, used in `gr_api.lua`'s request path.
+
+## 1.1.0-rc12
 
 - Fixed a crash ("attempt to index field 'document' (a nil value)") in
   `pushCurrentlyReading`/`pushFinished`: both re-read

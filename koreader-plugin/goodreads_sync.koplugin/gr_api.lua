@@ -20,6 +20,7 @@ local json = require("json")
 local logger = require("logger")
 
 local GRUtil = require("gr_util")
+local GRLog = require("gr_log")
 
 local GRApi = {}
 GRApi.settings = nil -- set by the caller before any request
@@ -62,7 +63,9 @@ local function request(method, url, body, extra_headers)
         logger.warn("Goodreads sync: request failed:", code)
         return nil
     end
-    return tonumber(code), table.concat(sink), resp_headers
+    local status = tonumber(code)
+    GRLog.info(method, url, "->", status)
+    return status, table.concat(sink), resp_headers
 end
 
 function GRApi:ensureCsrfToken(force)

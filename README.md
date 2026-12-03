@@ -38,6 +38,20 @@ for exactly what it calls.
 - **Star rating**: prompts for 1-5 stars once a book is shelved as Read.
 - **Two sign-in paths**: paste a cookie by hand, or receive it from the
   companion browser extension over your local network.
+- **Offline queue**: if you're not connected when a push would happen, the
+  *latest* intended state for that book (shelf/progress/rating/date) is
+  queued instead of lost, and persists across restarts. It's replayed
+  automatically once you're back online; `Tools → Goodreads sync → Sync
+  queued now` retries anything that failed on a genuine error rather than
+  just being offline.
+- **Configurable**: push cadence (every N pages), an On-hold shelf mapping
+  (for KOReader's On-hold status, since Goodreads has no built-in
+  equivalent), and verbose logging, all from `Tools → Goodreads sync →
+  Settings`.
+- **Per-book exclude**: "Don't sync this book" skips a book entirely,
+  overriding everything else.
+- **Pause sync**: a master on/off switch that keeps your sign-in and
+  book links intact without touching Goodreads while it's off.
 
 ## Installing the plugin
 

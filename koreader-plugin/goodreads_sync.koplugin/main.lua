@@ -1,7 +1,8 @@
 -- Goodreads sync: shelves the open book as Currently reading, pushes
 -- progress as you read, and shelves it as Read (with a star rating) when
--- you finish. See gr_api.lua for the endpoints and gr_settings.lua for
--- where the cookie and per-book links are kept.
+-- you finish. See gr_api.lua for the endpoints, gr_settings.lua for where
+-- the cookie/links/settings are kept, and gr_queue.lua for what happens
+-- offline.
 
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local InputDialog = require("ui/widget/inputdialog")
@@ -9,15 +10,14 @@ local ButtonDialog = require("ui/widget/buttondialog")
 local InfoMessage = require("ui/widget/infomessage")
 local UIManager = require("ui/uimanager")
 local NetworkMgr = require("ui/network/manager")
-local logger = require("logger")
 local _ = require("gettext")
 local T = require("ffi/util").template
 
 local GRSettings = require("gr_settings")
 local GRApi = require("gr_api")
 local GRCookieReceiver = require("gr_cookie_receiver")
-
-local PUSH_EVERY_N_PAGES = 10 -- how often a page turn may trigger a progress push
+local GRQueue = require("gr_queue")
+local GRLog = require("gr_log")
 
 local GoodreadsSync = WidgetContainer:extend{
     name = "goodreadssync",
@@ -31,6 +31,17 @@ end
 
 local function notify(text)
     UIManager:show(InfoMessage:new{ text = text, timeout = 3 })
+end
+
+-- Signed in, not paused. Does not imply a book is linked or excluded -
+-- callers still check those separately.
+function GoodreadsSync:isActive()
+    return GRSettings:hasCookie() and not GRSettings:isSyncPaused()
+end
+
+function GoodreadsSync:isExcluded(path)
+    local book = GRSettings:getBook(path)
+    return book and book.excluded == true or false
 end
 
 -- --------------------------------------------------------------- sign-in
@@ -90,13 +101,16 @@ end
 -- much later (after a search, or after the reader picks from a list), by
 -- which point the book may have been closed - so `path` is the one
 -- resolved here at the start, not something to re-read from
--- self.ui.document inside callback (it may be nil by then).
+-- self.ui.document inside callback (it may be nil by then). Needs a live
+-- connection to search; offline and not-yet-linked simply does nothing
+-- (there's no book_id yet to queue anything against).
 function GoodreadsSync:ensureLinked(callback)
     local doc = self.ui and self.ui.document
     if not doc then return end
     local path = doc.file
     local link = GRSettings:getBook(path)
     if link and link.book_id then return callback(link, path) end
+    if not NetworkMgr:isConnected() then return end
 
     local props = self.ui.doc_props or {}
     local title = props.title or ""
@@ -106,20 +120,18 @@ function GoodreadsSync:ensureLinked(callback)
     local query = (title .. " " .. author):gsub("^%s+", ""):gsub("%s+$", "")
     if query == "" then return end
 
-    NetworkMgr:runWhenOnline(function()
-        local results = api():search(query)
-        if not results or #results == 0 then
-            notify(_("Could not find this book on Goodreads."))
-            return
-        end
-        if #results == 1 then
-            local saved = GRSettings:setBook(path, {
-                book_id = results[1].book_id, title = results[1].title, authors = results[1].authors,
-            })
-            return callback(saved, path)
-        end
-        self:chooseBook(path, results, callback)
-    end)
+    local results = api():search(query)
+    if not results or #results == 0 then
+        notify(_("Could not find this book on Goodreads."))
+        return
+    end
+    if #results == 1 then
+        local saved = GRSettings:setBook(path, {
+            book_id = results[1].book_id, title = results[1].title, authors = results[1].authors,
+        })
+        return callback(saved, path)
+    end
+    self:chooseBook(path, results, callback)
 end
 
 function GoodreadsSync:chooseBook(path, results, callback)
@@ -150,21 +162,25 @@ end
 
 -- Shelves `link` as Currently reading, unless our best-effort check finds
 -- it already on some other exclusive shelf on the site, in which case the
--- reader is asked before anything is touched.
+-- reader is asked before anything is touched. Queues instead of sending
+-- when offline.
 function GoodreadsSync:pushCurrentlyReading()
-    if not GRSettings:hasCookie() then return end
+    if not self:isActive() then return end
     self:ensureLinked(function(link, path)
+        if self:isExcluded(path) then return end
         if link.shelf == "currently-reading" or link.shelf == "read" then return end
-        NetworkMgr:runWhenOnline(function()
-            local remote_shelf = api():currentShelf(link.book_id)
-            if remote_shelf and remote_shelf ~= "to-read" and remote_shelf ~= "currently-reading" then
-                return self:askTakeOver(path, link, remote_shelf)
-            end
-            if api():addToShelf(link.book_id, "currently-reading") then
-                GRSettings:setBook(path, { shelf = "currently-reading" })
-                logger.info("Goodreads sync: shelved as Currently reading:", link.title)
-            end
-        end)
+        if not NetworkMgr:isConnected() then
+            GRQueue.merge(path, { book_id = link.book_id, title = link.title, shelf = "currently-reading" })
+            return
+        end
+        local remote_shelf = api():currentShelf(link.book_id)
+        if remote_shelf and remote_shelf ~= "to-read" and remote_shelf ~= "currently-reading" then
+            return self:askTakeOver(path, link, remote_shelf)
+        end
+        if api():addToShelf(link.book_id, "currently-reading") then
+            GRSettings:setBook(path, { shelf = "currently-reading" })
+            GRLog.info("shelved as Currently reading:", link.title)
+        end
     end)
 end
 
@@ -183,58 +199,91 @@ function GoodreadsSync:askTakeOver(path, link, remote_shelf)
         ok_text = _("Currently reading"),
         cancel_text = _("Leave it"),
         ok_callback = function()
-            NetworkMgr:runWhenOnline(function()
-                if api():addToShelf(link.book_id, "currently-reading") then
-                    GRSettings:setBook(path, { shelf = "currently-reading" })
-                end
-            end)
+            if not NetworkMgr:isConnected() then
+                GRQueue.merge(path, { book_id = link.book_id, title = link.title, shelf = "currently-reading" })
+                return
+            end
+            if api():addToShelf(link.book_id, "currently-reading") then
+                GRSettings:setBook(path, { shelf = "currently-reading" })
+            end
         end,
     })
 end
 
 function GoodreadsSync:pushProgress(percent)
-    if not GRSettings:hasCookie() then return end
+    if not self:isActive() then return end
     local path = self.ui and self.ui.document and self.ui.document.file
     if not path then return end
+    if self:isExcluded(path) then return end
     local link = GRSettings:getBook(path)
     if not (link and link.book_id) then return end
     local whole = math.floor(percent + 0.5)
     if link.last_percent == whole then return end
-    NetworkMgr:runWhenOnline(function()
-        if api():setProgress(link.book_id, whole) then
-            GRSettings:setBook(path, { last_percent = whole })
-        end
-    end)
+    if not NetworkMgr:isConnected() then
+        GRQueue.merge(path, { book_id = link.book_id, title = link.title, percent = whole })
+        return
+    end
+    if api():setProgress(link.book_id, whole) then
+        GRSettings:setBook(path, { last_percent = whole })
+    end
 end
 
 function GoodreadsSync:pushFinished()
-    if not GRSettings:hasCookie() then return end
+    if not self:isActive() then return end
     self:ensureLinked(function(link, path)
+        if self:isExcluded(path) then return end
         if link.shelf == "read" then return end
-        NetworkMgr:runWhenOnline(function()
-            if not api():addToShelf(link.book_id, "read") then return end
-            GRSettings:setBook(path, { shelf = "read" })
-            notify(T(_("Shelved as Read on Goodreads: %1"), link.title))
-            self:askFinishedDate(link)
-            self:askForRating(link)
-        end)
+        if not NetworkMgr:isConnected() then
+            GRQueue.merge(path, { book_id = link.book_id, title = link.title, shelf = "read" })
+            return
+        end
+        if not api():addToShelf(link.book_id, "read") then return end
+        GRSettings:setBook(path, { shelf = "read" })
+        notify(T(_("Shelved as Read on Goodreads: %1"), link.title))
+        self:askFinishedDate(link, path)
+        self:askForRating(link, path)
+    end)
+end
+
+-- Shelves `link` onto the configured On-hold shelf (Settings → On-hold
+-- shelf name). A no-op with a hint if that setting is blank.
+function GoodreadsSync:pushOnHold()
+    local shelf = GRSettings:getOnHoldShelfName()
+    if shelf == "" then
+        notify(_("Set an On-hold shelf name first, in Goodreads sync → Settings."))
+        return
+    end
+    if not self:isActive() then return end
+    self:ensureLinked(function(link, path)
+        if self:isExcluded(path) then return end
+        if link.shelf == shelf then return end
+        if not NetworkMgr:isConnected() then
+            GRQueue.merge(path, { book_id = link.book_id, title = link.title, shelf = shelf })
+            return
+        end
+        if api():addToShelf(link.book_id, shelf) then
+            GRSettings:setBook(path, { shelf = shelf })
+            notify(T(_("Shelved as \"%1\" on Goodreads."), shelf))
+        else
+            notify(T(_("Could not shelve on \"%1\" - check the shelf name is exactly right."), shelf))
+        end
     end)
 end
 
 -- Goodreads defaults a freshly-shelved Read book to today. Offers to
 -- back-date it instead, for a book actually finished earlier (e.g. one
 -- imported with reading history already behind it).
-function GoodreadsSync:askFinishedDate(link)
+function GoodreadsSync:askFinishedDate(link, path)
     local ConfirmBox = require("ui/widget/confirmbox")
     UIManager:show(ConfirmBox:new{
         text = T(_("\"%1\" was shelved as Read with today's date. Was it actually finished on a different day?"), link.title),
         ok_text = _("Pick a date…"),
         cancel_text = _("Today is fine"),
-        ok_callback = function() self:pickFinishedDate(link) end,
+        ok_callback = function() self:pickFinishedDate(link, path) end,
     })
 end
 
-function GoodreadsSync:pickFinishedDate(link)
+function GoodreadsSync:pickFinishedDate(link, path)
     local MultiInputDialog = require("ui/widget/multiinputdialog")
     local today = os.date("*t")
     local dialog
@@ -260,13 +309,16 @@ function GoodreadsSync:pickFinishedDate(link)
                     }
                     UIManager:close(dialog)
                     if not (when.year and when.month and when.day) then return end
-                    NetworkMgr:runWhenOnline(function()
-                        if api():setDateFinished(link.book_id, when) then
-                            notify(_("Finished date updated on Goodreads."))
-                        else
-                            notify(_("Could not set a custom finished date (Goodreads' page may have changed); it stays as today."))
-                        end
-                    end)
+                    if not NetworkMgr:isConnected() then
+                        GRQueue.merge(path, { book_id = link.book_id, title = link.title, finished_date = when })
+                        notify(_("You're offline: the finished date will be sent once back online."))
+                        return
+                    end
+                    if api():setDateFinished(link.book_id, when) then
+                        notify(_("Finished date updated on Goodreads."))
+                    else
+                        notify(_("Could not set a custom finished date (Goodreads' page may have changed); it stays as today."))
+                    end
                 end,
             },
         }},
@@ -275,24 +327,46 @@ function GoodreadsSync:pickFinishedDate(link)
     dialog:onShowKeyboard()
 end
 
-function GoodreadsSync:askForRating(link)
+function GoodreadsSync:askForRating(link, path)
     local buttons = {}
     for stars = 5, 1, -1 do
         buttons[#buttons + 1] = {{
             text = string.rep("★", stars) .. string.rep("☆", 5 - stars),
             callback = function()
                 UIManager:close(self._rate_dialog)
-                NetworkMgr:runWhenOnline(function()
-                    if api():setRating(link.book_id, stars) then
-                        notify(T(_("Rated %1 stars on Goodreads."), stars))
-                    end
-                end)
+                if not NetworkMgr:isConnected() then
+                    GRQueue.merge(path, { book_id = link.book_id, title = link.title, rating = stars })
+                    notify(_("You're offline: the rating will be sent once back online."))
+                    return
+                end
+                if api():setRating(link.book_id, stars) then
+                    notify(T(_("Rated %1 stars on Goodreads."), stars))
+                end
             end,
         }}
     end
     buttons[#buttons + 1] = {{ text = _("Skip"), callback = function() UIManager:close(self._rate_dialog) end }}
     self._rate_dialog = ButtonDialog:new{ title = _("Rate this book on Goodreads?"), buttons = buttons }
     UIManager:show(self._rate_dialog)
+end
+
+-- Tries once to send everything currently queued. `include_failed = true`
+-- (the explicit "Sync queued now" menu action) also retries entries a
+-- past attempt already gave up on; the opportunistic calls from
+-- onReaderReady/onPageUpdate don't.
+function GoodreadsSync:flushQueue(include_failed)
+    if not self:isActive() then return end
+    local result = GRQueue.flush(api(), NetworkMgr, include_failed)
+    if include_failed then
+        if #result.sent == 0 and #result.failed == 0 then
+            notify(_("Nothing queued to sync."))
+        else
+            local parts = {}
+            if #result.sent > 0 then parts[#parts + 1] = T(_("Sent: %1"), table.concat(result.sent, ", ")) end
+            if #result.failed > 0 then parts[#parts + 1] = T(_("Still failing: %1"), table.concat(result.failed, ", ")) end
+            notify(table.concat(parts, "\n"))
+        end
+    end
 end
 
 -- -------------------------------------------------------------- hooks
@@ -303,16 +377,19 @@ function GoodreadsSync:init()
 end
 
 function GoodreadsSync:onReaderReady()
-    if GRSettings:hasCookie() then self:pushCurrentlyReading() end
+    self:flushQueue(false)
+    self:pushCurrentlyReading()
 end
 
 function GoodreadsSync:onPageUpdate(pageno)
-    if not GRSettings:hasCookie() then return end
+    if not self:isActive() then return end
     self._pages_since_push = (self._pages_since_push or 0) + 1
-    if self._pages_since_push < PUSH_EVERY_N_PAGES then return end
+    if self._pages_since_push < GRSettings:getPushEveryNPages() then return end
     self._pages_since_push = 0
     local doc = self.ui and self.ui.document
     if not (doc and pageno) then return end
+    if self:isExcluded(doc.file) then return end
+    self:flushQueue(false)
     -- Signing in can happen after onReaderReady already ran (e.g. mid-session
     -- via the browser extension), which is the only other place a book gets
     -- linked and shelved; retry that here too so a late sign-in isn't stuck
@@ -329,6 +406,77 @@ end
 
 function GoodreadsSync:onCloseDocument()
     self._pages_since_push = 0
+end
+
+-- ------------------------------------------------------------- settings
+
+function GoodreadsSync:editPushEveryNPages()
+    local dialog
+    dialog = InputDialog:new{
+        title = _("Push progress every how many pages?"),
+        input = tostring(GRSettings:getPushEveryNPages()),
+        input_type = "number",
+        buttons = {{
+            { text = _("Cancel"), callback = function() UIManager:close(dialog) end },
+            {
+                text = _("Save"),
+                is_enter_default = true,
+                callback = function()
+                    GRSettings:setPushEveryNPages(tonumber(dialog:getInputText()))
+                    UIManager:close(dialog)
+                end,
+            },
+        }},
+    }
+    UIManager:show(dialog)
+    dialog:onShowKeyboard()
+end
+
+function GoodreadsSync:editOnHoldShelfName()
+    local dialog
+    dialog = InputDialog:new{
+        title = _("On-hold shelf name"),
+        description = _("The exact name of a custom exclusive shelf in your Goodreads account "
+            .. "(e.g. \"paused\") to use for On-hold books. Leave blank to not sync On-hold at all."),
+        input = GRSettings:getOnHoldShelfName(),
+        input_type = "string",
+        buttons = {{
+            { text = _("Cancel"), callback = function() UIManager:close(dialog) end },
+            {
+                text = _("Save"),
+                is_enter_default = true,
+                callback = function()
+                    GRSettings:setOnHoldShelfName(dialog:getInputText())
+                    UIManager:close(dialog)
+                end,
+            },
+        }},
+    }
+    UIManager:show(dialog)
+    dialog:onShowKeyboard()
+end
+
+function GoodreadsSync:settingsMenu()
+    return {
+        {
+            text_func = function() return T(_("Push progress every %1 pages"), GRSettings:getPushEveryNPages()) end,
+            keep_menu_open = true,
+            callback = function() self:editPushEveryNPages() end,
+        },
+        {
+            text_func = function()
+                local shelf = GRSettings:getOnHoldShelfName()
+                return shelf == "" and _("On-hold shelf name (not set)") or T(_("On-hold shelf name: %1"), shelf)
+            end,
+            keep_menu_open = true,
+            callback = function() self:editOnHoldShelfName() end,
+        },
+        {
+            text = _("Verbose logging"),
+            checked_func = function() return GRSettings:getVerboseLogging() end,
+            callback = function() GRSettings:setVerboseLogging(not GRSettings:getVerboseLogging()) end,
+        },
+    }
 end
 
 function GoodreadsSync:addToMainMenu(menu_items)
@@ -349,14 +497,44 @@ function GoodreadsSync:addToMainMenu(menu_items)
                 callback = function() self:signOut() end,
             },
             {
+                text_func = function() return GRSettings:isSyncPaused() and _("Resume sync") or _("Pause sync") end,
+                enabled_func = function() return GRSettings:hasCookie() end,
+                callback = function() GRSettings:setSyncPaused(not GRSettings:isSyncPaused()) end,
+            },
+            {
+                text_func = function()
+                    return self:isExcluded(self.ui.document and self.ui.document.file)
+                        and _("Sync this book") or _("Don't sync this book")
+                end,
+                enabled_func = function() return self.ui.document ~= nil end,
+                callback = function()
+                    local path = self.ui.document.file
+                    GRSettings:setBook(path, { excluded = not self:isExcluded(path) })
+                end,
+            },
+            {
                 text = _("Shelve as Currently reading now"),
-                enabled_func = function() return GRSettings:hasCookie() and self.ui.document ~= nil end,
+                enabled_func = function() return self:isActive() and self.ui.document ~= nil end,
                 callback = function() self:pushCurrentlyReading() end,
             },
             {
+                text = _("Shelve as On hold now"),
+                enabled_func = function() return self:isActive() and self.ui.document ~= nil and GRSettings:getOnHoldShelfName() ~= "" end,
+                callback = function() self:pushOnHold() end,
+            },
+            {
                 text = _("Shelve as Read now"),
-                enabled_func = function() return GRSettings:hasCookie() and self.ui.document ~= nil end,
+                enabled_func = function() return self:isActive() and self.ui.document ~= nil end,
                 callback = function() self:pushFinished() end,
+            },
+            {
+                text = _("Sync queued now"),
+                enabled_func = function() return self:isActive() end,
+                callback = function() self:flushQueue(true) end,
+            },
+            {
+                text = _("Settings"),
+                sub_item_table = self:settingsMenu(),
             },
         },
     }
