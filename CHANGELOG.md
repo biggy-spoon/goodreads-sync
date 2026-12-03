@@ -1,139 +1,76 @@
 # Changelog
 
-## 2.0.0-rc7 (unreleased)
+## 2.0.0
 
-Holistic UX pass before finalizing 2.0.0: the menu had grown to 13 flat
-top-level items mixing sign-in methods, account toggles, per-book
-actions, and manual overrides - a lot to scan on an e-ink touch menu.
+A configurability- and reach-focused release built from an interview on
+what should be adjustable, finalized after a round of on-device testing
+and a holistic UX pass. Consolidates what had been tracked as
+1.2.0-rc1 through rc4 and 2.0.0-rc1 through rc7.
 
-- The three sign-in methods (paste/extension/stock-browser) are now
-  under one "Sign in…" entry (shows "Signed in ✓" once you are),
-  instead of three separate top-level rows.
-- The three manual shelf overrides (Currently reading/On hold/Read) are
-  now under one "Shelve as…" entry.
-- "Sync queued now" shows the pending count in its own label (e.g.
-  "Sync queued now (2 pending)") instead of being silent about whether
-  there's anything to sync.
-- Reordered the remaining top-level items so account-level actions
-  (sign in, sign out, test connection, pause) come first and per-book
-  actions (sync now, exclude, shelve, settings) follow.
-- No behavior changes - purely menu structure and labels.
+**New:**
 
-## 2.0.0-rc6
-
-- Reported via on-device testing: right after a fresh sign-in, a 302
-  could take *two* session-rotation hops to settle, not just one -
-  `request()` only followed one before giving up, so "Test connection"
-  reported failure on the first try and succeeded on an immediate
-  second try (the first call had already rotated the cookie, so the
-  next one started from a settled session). Raised the bound from 1 to
-  3 retries (`MAX_ROTATION_RETRIES`) - still bounded, so an endpoint
-  that genuinely never settles (book id 1) still terminates quickly and
-  reports failure rather than retrying forever.
-
-## 2.0.0-rc5
-
-- Fixed rc4's fallback: with no book linked yet, it fell straight back
-  to the same problematic id 1, reintroducing the exact loop rc4 fixed
-  for anyone before their first linked book. Deliberately no fixed-id
-  fallback any more (any hardcoded id risks the same anti-bot fate
-  eventually) - with nothing linked, `GRApi:testConnection` now only
-  confirms goodreads.com is reachable (a CSRF token can be fetched),
-  returned as `{ ok = true, reason = "reachable_only" }` so the menu
-  action can say plainly that it couldn't fully confirm the sign-in,
-  rather than overclaiming "Connected" on no real evidence of it.
-
-## 2.0.0-rc4
-
-- Found via `crash.log` after retesting rc3 live: the rc3 fix works
-  exactly as designed (cookie gets updated, the retry fires), but the
-  retried request *also* came back with a fresh session cookie and
-  another 302 to the same URL - book id 1 specifically loops forever
-  on `/review/edit/1` regardless of how fresh the cookie is, consistent
-  with that very old, heavily-hit id attracting anti-bot handling.
-  `GRApi:testConnection` now takes a `book_id` parameter; "Test
-  connection" picks a real, already-linked book from the library
-  instead of the arbitrary id 1 when one is available.
-
-## 2.0.0-rc3
-
-- Found and fixed the actual cause behind rc2's "unexpected" 302:
-  checked live, with the real stored cookie, directly against
-  goodreads.com (via SSH, reading only response headers - never the
-  cookie value itself) - it was never an auth failure. Goodreads'
-  Rails backend rotates `_session_id2` on some requests and redirects
-  back to the exact same URL, expecting the next request to present
-  the new cookie; `gr_api.lua`'s `request()` never adopted a rotated
-  cookie or followed that redirect, so it looked exactly like "not
-  signed in" when it wasn't. Added `GRUtil.mergeSetCookie` and
-  `GRUtil.absoluteUrl` (new, unit-tested pure functions) and wired them
-  into `request()`: any `Set-Cookie` response is now merged into the
-  saved cookie, and a 301/302 that isn't the sign-in wall is followed
-  once with the updated cookie. This affects every API call, not just
-  Test connection.
-
-## 2.0.0-rc2
-
-- "Test connection" now surfaces the actual redirect `Location` on an
-  "unexpected" (non-200, non-sign-in-wall) response, instead of just
-  the HTTP code. Reported via on-device testing: an authenticated
-  request returned a 302 somewhere *other* than `/user/new` -
-  `testConnection`'s "authenticated means 200" assumption was only ever
-  confirmed for the *anonymous* case (redirects to `/user/new`); the
-  authenticated case was never actually checked against a real signed-in
-  session. Surfacing the Location lets this be diagnosed with a real
-  data point instead of guessed at again.
-
-## 2.0.0-rc1
-
-Bumped to 2.0.0: a configurability- and reach-focused release built
-from an interview on what should be adjustable, consolidating what had
-been tracked as 1.2.0-rc1 through rc4 into one entry.
-
-- **Offline queue** (`gr_queue.lua`, new): when a push can't be sent
-  because you're offline, the latest intended state for that book
+- **Offline queue** (`gr_queue.lua`): when a push can't be sent because
+  you're offline, the latest intended state for that book
   (shelf/progress/rating/finished-date) is merged into a persisted
-  queue instead of being dropped. It's flushed automatically on the
-  next natural trigger (reader-ready, a page-turn interval) once back
-  online; a genuine failure (not just being offline) marks that entry
-  and stops automatic retries for it, surfaced via `Sync queued now`
-  (manual, retries everything including past failures).
+  queue instead of being dropped, and flushed automatically once back
+  online. A genuine failure (not just being offline) marks that entry
+  and stops automatic retries for it; "Sync queued now" retries
+  everything, including past failures.
 - **Settings submenu**: push-every-N-pages (was a fixed 10), an
   On-hold shelf name mapping (KOReader's On-hold status has no
-  built-in Goodreads equivalent; this lets you point it at a custom
-  exclusive shelf on your account), and a verbose-logging toggle for
-  easier `crash.log` debugging going forward. `gr_log.lua` (new): a
-  thin logger wrapper gated on that setting, used in `gr_api.lua`'s
-  request path.
+  built-in Goodreads equivalent; point it at a custom exclusive shelf
+  on your account), and a verbose-logging toggle for easier
+  `crash.log` debugging (`gr_log.lua`).
 - **Pause sync**: a master switch, independent of being signed in,
   that stops all activity without touching your cookie or book links.
-- **Per-book exclude**: "Don't sync this book" in the menu, for a book
-  you don't want touching your Goodreads account at all.
+- **Per-book exclude**: "Don't sync this book" for a book you don't
+  want touching your Goodreads account at all.
 - **Manual "Sync this book now"**: flushes the offline queue, then
-  shelves and pushes progress for the open book immediately, bypassing
-  both the push cadence and the "skip if unchanged" percent check
-  (`pushProgress` gained a `force` parameter for this). Registered
-  with KOReader's Dispatcher (`onDispatcherRegisterActions`), so it's
-  assignable to a gesture (Gesture manager's **Reader** section), a
-  Profile, or a customized toolbar button — the same way KOReader's
-  own kosync plugin exposes its manual "push progress" action.
-- **On-device sign-in** (`gr_browser_cookies.lua`, new): "Sign in from
-  stock browser (on-device)…" reads a Goodreads session cookie
-  straight off disk from the device's own stock web browser, instead
-  of needing a desktop browser extension or pasting a cookie by hand.
-  Works because KOReader has full filesystem access on the device:
+  shelves and pushes progress for the open book immediately,
+  bypassing both the push cadence and the "skip if unchanged" percent
+  check. Registered with KOReader's Dispatcher, so it's assignable to
+  a gesture (Gesture manager's **Reader** section), a Profile, or a
+  customized toolbar button, the same way KOReader's own kosync
+  plugin exposes its manual "push progress" action.
+- **On-device sign-in** (`gr_browser_cookies.lua`): reads a Goodreads
+  session cookie straight off disk from the device's own stock web
+  browser - no desktop extension or pasting a cookie by hand. Works
+  because KOReader has full filesystem access on the device:
   `HttpOnly` (which blocks JavaScript from reading a cookie) is a
-  browser-engine restriction, not a filesystem one, so it doesn't
-  apply here. Requires having signed in to goodreads.com in the stock
-  browser at least once. Confirmed on a jailbroken Kindle: the stock
-  "Experimental Browser" is Chromium-based, its cookie database lives
-  at `/var/local/browser/cookies`, and the cookies this plugin needs
+  browser-engine restriction, not a filesystem one. Requires having
+  signed in to goodreads.com in the stock browser at least once.
+  Confirmed on a jailbroken Kindle: the stock "Experimental Browser"
+  is Chromium-based, its cookie database lives at
+  `/var/local/browser/cookies`, and the cookies this plugin needs
   (`_session_id2`, `at-main`, etc.) are stored unencrypted there.
 - **Test connection**: checks whether the saved cookie actually
-  authenticates right now (`GRApi:testConnection`, GET
-  `/review/edit/1`, which redirects an unauthenticated request to
-  `/user/new` — confirmed live against the real site), distinct from
-  just being able to reach goodreads.com at all.
+  authenticates right now, against a real linked book when one
+  exists (falling back to a weaker "goodreads.com is reachable" check
+  with nothing linked yet, rather than overclaiming "Connected" on no
+  real evidence of it).
+
+**Fixed during on-device testing** (all found via `crash.log` or a
+live SSH check against the real site, never guessed at):
+
+- Goodreads' Rails backend rotates the session cookie on some
+  requests and redirects back to the same URL, expecting the next
+  request to present the new cookie - `gr_api.lua`'s `request()` now
+  adopts any `Set-Cookie` and follows such a redirect (bounded to 3
+  hops, so a request that genuinely never settles still fails fast
+  instead of looping forever). Added `GRUtil.mergeSetCookie` and
+  `GRUtil.absoluteUrl` (new, unit-tested pure functions).
+- Test connection's probe book id (1) turned out to be exactly such a
+  never-settling case on its own, consistent with that old,
+  heavily-hit id attracting anti-bot handling; it now uses a real
+  linked book instead, with an honest fallback (not another
+  hardcoded id) when nothing is linked yet.
+
+**UX:** the menu had grown to 13 flat top-level items. The three
+sign-in methods are now under one "Sign in…" entry (shows "Signed in
+✓" once you are), the three manual shelf overrides under one "Shelve
+as…" entry, "Sync queued now" shows the pending count, and the
+remaining items are reordered so account-level actions come before
+per-book ones.
 
 ## 1.1.0-rc12
 
