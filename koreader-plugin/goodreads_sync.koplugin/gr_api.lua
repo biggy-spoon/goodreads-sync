@@ -29,7 +29,7 @@ GRApi.cleanCookie = GRUtil.cleanCookie
 local BASE = "https://www.goodreads.com"
 local UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
-local function request(method, url, body, extra_headers)
+local function request(method, url, body, extra_headers, _retried)
     local NetworkMgr = require("ui/network/manager")
     if not NetworkMgr:isConnected() then return nil end
     local cookie = GRUtil.cleanCookie(GRApi.settings and GRApi.settings:getCookie())
@@ -65,6 +65,29 @@ local function request(method, url, body, extra_headers)
     end
     local status = tonumber(code)
     GRLog.info(method, url, "->", status)
+
+    -- Goodreads' Rails backend sometimes rotates _session_id2 and
+    -- redirects back to the same URL, expecting the next request to
+    -- present the new cookie - confirmed live (2026-12-03): a signed-in
+    -- request got a 302 with a fresh _session_id2 via Set-Cookie,
+    -- pointing right back at the URL that was requested. Without
+    -- adopting that cookie and retrying, this looks exactly like an
+    -- auth failure when it isn't one.
+    local set_cookie = resp_headers and (resp_headers["set-cookie"] or resp_headers["Set-Cookie"])
+    if set_cookie and GRApi.settings then
+        local merged = GRUtil.mergeSetCookie(GRApi.settings:getCookie(), set_cookie)
+        if merged ~= GRUtil.cleanCookie(GRApi.settings:getCookie()) then
+            GRApi.settings:setCookie(merged)
+            GRLog.info("cookie updated from Set-Cookie response")
+        end
+    end
+    if (status == 301 or status == 302) and set_cookie and not _retried then
+        local loc = resp_headers and (resp_headers.location or resp_headers.Location)
+        if loc and not (loc:find("/user/new", 1, true) or loc:find("/user/sign_in", 1, true)) then
+            return request(method, GRUtil.absoluteUrl(BASE, loc), body, extra_headers, true)
+        end
+    end
+
     return status, table.concat(sink), resp_headers
 end
 

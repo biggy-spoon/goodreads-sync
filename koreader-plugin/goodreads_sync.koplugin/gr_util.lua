@@ -43,6 +43,39 @@ function GRUtil.cleanCookie(raw)
     return table.concat(out, "; ")
 end
 
+-- Merges a raw Set-Cookie response value (possibly several, comma-folded
+-- by LuaSocket, each with its own path/expires/etc. attributes mixed in)
+-- into an existing Cookie header, new names winning over old. Goodreads'
+-- Rails backend rotates _session_id2 on some requests and expects the
+-- next one to present it - without this, that rotation is invisible to
+-- us and the session looks broken when it isn't.
+function GRUtil.mergeSetCookie(current, set_cookie_header)
+    if not set_cookie_header or set_cookie_header == "" then return current or "" end
+    local jar, order = {}, {}
+    for name, value in GRUtil.cleanCookie(current):gmatch("([%w_%-]+)=([^;]*)") do
+        if not jar[name] then order[#order + 1] = name end
+        jar[name] = value
+    end
+    for name, value in GRUtil.cleanCookie(set_cookie_header):gmatch("([%w_%-]+)=([^;]*)") do
+        if not jar[name] then order[#order + 1] = name end
+        jar[name] = value
+    end
+    local out = {}
+    for _, name in ipairs(order) do out[#out + 1] = name .. "=" .. jar[name] end
+    return table.concat(out, "; ")
+end
+
+-- Resolves `url` (possibly relative, or protocol-relative) against
+-- `base` (e.g. "https://www.goodreads.com"), for following a redirect's
+-- Location header.
+function GRUtil.absoluteUrl(base, url)
+    if not url or url == "" then return url end
+    if url:match("^https?://") then return url end
+    if url:sub(1, 2) == "//" then return "https:" .. url end
+    if url:sub(1, 1) == "/" then return base .. url end
+    return base .. "/" .. url
+end
+
 -- Pulls <meta name="csrf-token" content="..."> out of an HTML page.
 function GRUtil.scrapeCsrf(html)
     return html and html:match('name="csrf%-token"%s+content="([^"]+)"')

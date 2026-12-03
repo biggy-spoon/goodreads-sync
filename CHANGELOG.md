@@ -1,6 +1,23 @@
 # Changelog
 
-## 2.0.0-rc2 (unreleased)
+## 2.0.0-rc3 (unreleased)
+
+- Found and fixed the actual cause behind rc2's "unexpected" 302:
+  checked live, with the real stored cookie, directly against
+  goodreads.com (via SSH, reading only response headers - never the
+  cookie value itself) - it was never an auth failure. Goodreads'
+  Rails backend rotates `_session_id2` on some requests and redirects
+  back to the exact same URL, expecting the next request to present
+  the new cookie; `gr_api.lua`'s `request()` never adopted a rotated
+  cookie or followed that redirect, so it looked exactly like "not
+  signed in" when it wasn't. Added `GRUtil.mergeSetCookie` and
+  `GRUtil.absoluteUrl` (new, unit-tested pure functions) and wired them
+  into `request()`: any `Set-Cookie` response is now merged into the
+  saved cookie, and a 301/302 that isn't the sign-in wall is followed
+  once with the updated cookie. This affects every API call, not just
+  Test connection.
+
+## 2.0.0-rc2
 
 - "Test connection" now surfaces the actual redirect `Location` on an
   "unexpected" (non-200, non-sign-in-wall) response, instead of just

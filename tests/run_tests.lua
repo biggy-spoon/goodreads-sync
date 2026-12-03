@@ -46,6 +46,28 @@ check("drops empty-value pairs", GRUtil.cleanCookie("a=1; b=; c=3"), "a=1; c=3")
 check("empty input gives empty output", GRUtil.cleanCookie(""), "")
 check("nil input gives empty output", GRUtil.cleanCookie(nil), "")
 
+-- -------------------------------------------------------- mergeSetCookie
+section("mergeSetCookie")
+check("new name is added", GRUtil.mergeSetCookie("a=1", "b=2; Path=/"), "a=1; b=2")
+check("new value for an existing name wins",
+    GRUtil.mergeSetCookie("a=1; b=2", "a=9; Path=/; HttpOnly"), "a=9; b=2")
+check("strips Set-Cookie attributes from the incoming side",
+    GRUtil.mergeSetCookie("a=1", "b=2; Path=/; Expires=Wed, 09 Jun 2027 10:18:14 GMT; Secure"), "a=1; b=2")
+check("nil Set-Cookie leaves the current cookie unchanged", GRUtil.mergeSetCookie("a=1", nil), "a=1")
+check("empty Set-Cookie leaves the current cookie unchanged", GRUtil.mergeSetCookie("a=1", ""), "a=1")
+check("nil current with a real Set-Cookie starts fresh", GRUtil.mergeSetCookie(nil, "a=1"), "a=1")
+
+-- ----------------------------------------------------------- absoluteUrl
+section("absoluteUrl")
+check("already-absolute http(s) url is unchanged",
+    GRUtil.absoluteUrl("https://www.goodreads.com", "https://example.test/x"), "https://example.test/x")
+check("protocol-relative url gets https:", GRUtil.absoluteUrl("https://www.goodreads.com", "//example.test/x"), "https://example.test/x")
+check("site-root-relative url gets the base prepended",
+    GRUtil.absoluteUrl("https://www.goodreads.com", "/review/edit/1"), "https://www.goodreads.com/review/edit/1")
+check("bare relative path gets base + slash prepended",
+    GRUtil.absoluteUrl("https://www.goodreads.com", "review/edit/1"), "https://www.goodreads.com/review/edit/1")
+check("nil url passes through as nil", GRUtil.absoluteUrl("https://www.goodreads.com", nil), nil)
+
 -- ------------------------------------------------------------ urlencode
 section("urlencode")
 check("leaves alphanumerics alone", GRUtil.urlencode("abcXYZ019"), "abcXYZ019")
