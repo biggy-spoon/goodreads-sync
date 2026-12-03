@@ -166,19 +166,23 @@ function GRApi:setRating(book_id, rating)
 end
 
 -- Checks whether the current cookie actually authenticates, not just
--- whether a request can be made at all. GET /review/edit/1 (book id 1
--- has existed on Goodreads practically forever, and the page it asks
--- for doesn't depend on that book being yours or on any shelf) redirects
--- an unauthenticated request to /user/new; confirmed live against the
--- real site. The authenticated case hasn't been confirmed the same way
--- (no test account to check it with) - a 200 is presumably it, but a
--- redirect elsewhere falls into "unexpected" rather than being guessed
--- at either way, with the actual Location included so it can be
--- diagnosed instead of assumed. Returns { ok = true } or { ok = false,
--- reason = "network" | "not_signed_in" | "unexpected", code = <http
--- code>, location = <redirect target, if any> }.
-function GRApi:testConnection()
-    local code, body, headers = request("GET", BASE .. "/review/edit/1", nil, {
+-- whether a request can be made at all. GET /review/edit/<book_id>
+-- redirects an unauthenticated request to /user/new; confirmed live
+-- against the real site. But book id 1 specifically turned out to loop
+-- forever even when signed in (a fresh session cookie every hit,
+-- redirecting back to itself) - confirmed live too, and consistent with
+-- that id being a magnet for anti-bot handling (it's one of Goodreads'
+-- oldest, most-hit ids). `book_id` should be a real book already linked
+-- in this account's library when one is available (the caller knows
+-- which); id 1 is only the fallback with nothing better to use.
+-- The authenticated-and-not-looping case hasn't been independently
+-- confirmed beyond "presumably 200" - a redirect elsewhere falls into
+-- "unexpected" rather than being guessed at either way, with the actual
+-- Location included so it can be diagnosed. Returns { ok = true } or
+-- { ok = false, reason = "network" | "not_signed_in" | "unexpected",
+-- code = <http code>, location = <redirect target, if any> }.
+function GRApi:testConnection(book_id)
+    local code, body, headers = request("GET", BASE .. "/review/edit/" .. tostring(book_id or 1), nil, {
         Accept = "text/html,application/xhtml+xml",
     })
     if not code then return { ok = false, reason = "network" } end

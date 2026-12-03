@@ -1,6 +1,18 @@
 # Changelog
 
-## 2.0.0-rc3 (unreleased)
+## 2.0.0-rc4 (unreleased)
+
+- Found via `crash.log` after retesting rc3 live: the rc3 fix works
+  exactly as designed (cookie gets updated, the retry fires), but the
+  retried request *also* came back with a fresh session cookie and
+  another 302 to the same URL - book id 1 specifically loops forever
+  on `/review/edit/1` regardless of how fresh the cookie is, consistent
+  with that very old, heavily-hit id attracting anti-bot handling.
+  `GRApi:testConnection` now takes a `book_id` parameter; "Test
+  connection" picks a real, already-linked book from the library
+  instead of the arbitrary id 1 when one is available.
+
+## 2.0.0-rc3
 
 - Found and fixed the actual cause behind rc2's "unexpected" 302:
   checked live, with the real stored cookie, directly against

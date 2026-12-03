@@ -97,7 +97,14 @@ function GoodreadsSync:testConnection()
         notify(_("You're offline."))
         return
     end
-    local result = api():testConnection()
+    -- A real, already-linked book id - not the arbitrary id 1, which
+    -- turned out to loop forever on its own (a fresh session cookie
+    -- every hit) even when signed in; confirmed via crash.log.
+    local book_id
+    for _, book in pairs(GRSettings:getBooks()) do
+        if book.book_id then book_id = book.book_id; break end
+    end
+    local result = api():testConnection(book_id)
     if result.ok then
         notify(_("Connected: Goodreads accepts this sign-in."))
     elseif result.reason == "not_signed_in" then
