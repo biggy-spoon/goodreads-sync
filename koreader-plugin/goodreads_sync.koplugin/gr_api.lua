@@ -168,21 +168,35 @@ end
 -- Checks whether the current cookie actually authenticates, not just
 -- whether a request can be made at all. GET /review/edit/<book_id>
 -- redirects an unauthenticated request to /user/new; confirmed live
--- against the real site. But book id 1 specifically turned out to loop
--- forever even when signed in (a fresh session cookie every hit,
--- redirecting back to itself) - confirmed live too, and consistent with
--- that id being a magnet for anti-bot handling (it's one of Goodreads'
--- oldest, most-hit ids). `book_id` should be a real book already linked
--- in this account's library when one is available (the caller knows
--- which); id 1 is only the fallback with nothing better to use.
--- The authenticated-and-not-looping case hasn't been independently
--- confirmed beyond "presumably 200" - a redirect elsewhere falls into
--- "unexpected" rather than being guessed at either way, with the actual
--- Location included so it can be diagnosed. Returns { ok = true } or
+-- against the real site. `book_id` must be a real book already linked
+-- in this account's library - deliberately no fallback to a fixed id
+-- like 1: that was tried, and turned out to loop forever even when
+-- signed in (a fresh session cookie every hit, redirecting back to
+-- itself), consistent with such an old, heavily-hit id being a magnet
+-- for anti-bot handling. Any other hardcoded id risks the same fate
+-- eventually, so there deliberately isn't one.
+--
+-- Without a book_id (nothing linked yet), this falls back to a weaker
+-- check: just that a CSRF token can be fetched, which only confirms
+-- goodreads.com is reachable, not that the cookie actually
+-- authenticates - returned as { ok = true, reason = "reachable_only" }
+-- so callers can word that distinction instead of overclaiming "signed
+-- in" on no real evidence of it.
+--
+-- The authenticated-and-not-looping case (with a real book_id) hasn't
+-- been independently confirmed beyond "presumably 200" - a redirect
+-- elsewhere falls into "unexpected" rather than being guessed at either
+-- way, with the actual Location included so it can be diagnosed.
+-- Returns { ok = true } or { ok = true, reason = "reachable_only" } or
 -- { ok = false, reason = "network" | "not_signed_in" | "unexpected",
 -- code = <http code>, location = <redirect target, if any> }.
 function GRApi:testConnection(book_id)
-    local code, body, headers = request("GET", BASE .. "/review/edit/" .. tostring(book_id or 1), nil, {
+    if not book_id then
+        local token = self:ensureCsrfToken()
+        if token then return { ok = true, reason = "reachable_only" } end
+        return { ok = false, reason = "network" }
+    end
+    local code, body, headers = request("GET", BASE .. "/review/edit/" .. tostring(book_id), nil, {
         Accept = "text/html,application/xhtml+xml",
     })
     if not code then return { ok = false, reason = "network" } end

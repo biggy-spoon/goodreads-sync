@@ -1,6 +1,18 @@
 # Changelog
 
-## 2.0.0-rc4 (unreleased)
+## 2.0.0-rc5 (unreleased)
+
+- Fixed rc4's fallback: with no book linked yet, it fell straight back
+  to the same problematic id 1, reintroducing the exact loop rc4 fixed
+  for anyone before their first linked book. Deliberately no fixed-id
+  fallback any more (any hardcoded id risks the same anti-bot fate
+  eventually) - with nothing linked, `GRApi:testConnection` now only
+  confirms goodreads.com is reachable (a CSRF token can be fetched),
+  returned as `{ ok = true, reason = "reachable_only" }` so the menu
+  action can say plainly that it couldn't fully confirm the sign-in,
+  rather than overclaiming "Connected" on no real evidence of it.
+
+## 2.0.0-rc4
 
 - Found via `crash.log` after retesting rc3 live: the rc3 fix works
   exactly as designed (cookie gets updated, the retry fires), but the

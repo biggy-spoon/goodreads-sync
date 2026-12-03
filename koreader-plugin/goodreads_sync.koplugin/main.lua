@@ -105,7 +105,9 @@ function GoodreadsSync:testConnection()
         if book.book_id then book_id = book.book_id; break end
     end
     local result = api():testConnection(book_id)
-    if result.ok then
+    if result.ok and result.reason == "reachable_only" then
+        notify(_("Goodreads is reachable, but there's no linked book yet to fully confirm this sign-in. Open and sync a book, then test again."))
+    elseif result.ok then
         notify(_("Connected: Goodreads accepts this sign-in."))
     elseif result.reason == "not_signed_in" then
         notify(_("Goodreads no longer accepts this sign-in. Sign in again."))
