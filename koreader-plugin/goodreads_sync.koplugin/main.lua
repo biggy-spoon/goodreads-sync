@@ -85,6 +85,30 @@ function GoodreadsSync:signOut()
     notify(_("Signed out of Goodreads."))
 end
 
+-- Checks whether the saved cookie actually authenticates right now,
+-- distinct from just being able to reach goodreads.com at all. Does not
+-- require a document to be open.
+function GoodreadsSync:testConnection()
+    if not GRSettings:hasCookie() then
+        notify(_("Not signed in to Goodreads."))
+        return
+    end
+    if not NetworkMgr:isConnected() then
+        notify(_("You're offline."))
+        return
+    end
+    local result = api():testConnection()
+    if result.ok then
+        notify(_("Connected: Goodreads accepts this sign-in."))
+    elseif result.reason == "not_signed_in" then
+        notify(_("Goodreads no longer accepts this sign-in. Sign in again."))
+    elseif result.reason == "network" then
+        notify(_("Could not reach Goodreads. Check your connection."))
+    else
+        notify(T(_("Unexpected response from Goodreads (HTTP %1)."), tostring(result.code)))
+    end
+end
+
 -- Listens on the local network for the companion browser extension
 -- (browser-extension/ in this project) to send the cookie, instead of
 -- typing it in on an e-ink keyboard.
@@ -570,6 +594,11 @@ function GoodreadsSync:addToMainMenu(menu_items)
                 text = _("Sign out"),
                 enabled_func = function() return GRSettings:hasCookie() end,
                 callback = function() self:signOut() end,
+            },
+            {
+                text = _("Test connection"),
+                enabled_func = function() return GRSettings:hasCookie() end,
+                callback = function() self:testConnection() end,
             },
             {
                 text_func = function() return GRSettings:isSyncPaused() and _("Resume sync") or _("Pause sync") end,

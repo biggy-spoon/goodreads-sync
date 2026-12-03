@@ -142,6 +142,28 @@ function GRApi:setRating(book_id, rating)
     return code == 200 or code == 201 or code == 204
 end
 
+-- Checks whether the current cookie actually authenticates, not just
+-- whether a request can be made at all. GET /review/edit/1 (book id 1
+-- has existed on Goodreads practically forever, and the page it asks
+-- for doesn't depend on that book being yours or on any shelf) redirects
+-- an unauthenticated request to /user/new; confirmed live against the
+-- real site. Returns { ok = true } or { ok = false, reason = "network" |
+-- "not_signed_in" | "unexpected", code = <http code, if unexpected> }.
+function GRApi:testConnection()
+    local code, body, headers = request("GET", BASE .. "/review/edit/1", nil, {
+        Accept = "text/html,application/xhtml+xml",
+    })
+    if not code then return { ok = false, reason = "network" } end
+    if code == 200 then return { ok = true } end
+    if code == 301 or code == 302 then
+        local loc = (headers and (headers.location or headers.Location)) or ""
+        if loc:find("/user/new", 1, true) or loc:find("/user/sign_in", 1, true) then
+            return { ok = false, reason = "not_signed_in" }
+        end
+    end
+    return { ok = false, reason = "unexpected", code = code }
+end
+
 -- Best-effort read of which exclusive shelf the signed-in account already
 -- has `book_id` on; see GRUtil.scrapeShelf for the caveats. Callers must
 -- treat nil as "couldn't tell, proceed as usual", never as "no shelf".

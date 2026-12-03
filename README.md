@@ -107,7 +107,10 @@ If it fails, the menu action says why (file not found, not signed in
 there yet, etc.) rather than guessing.
 
 Whichever way you sign in, the cookie eventually expires; repeat the
-relevant steps above when pushes silently stop working.
+relevant steps above when pushes silently stop working — or check
+`Tools → Goodreads sync → Test connection` first, which tells you
+specifically whether the saved cookie still authenticates (rather than
+just whether goodreads.com can be reached at all).
 
 ## Tests
 

@@ -1,6 +1,19 @@
 # Changelog
 
-## 1.2.0-rc4 (unreleased)
+## 2.0.0-rc1 (unreleased)
+
+Bumped to 2.0.0 to mark how much this testing cycle (the 1.2.0-rc1
+through rc4 entries below) actually changed: an offline queue, a
+settings submenu, pause/per-book-exclude, a gesture-assignable manual
+sync, and on-device sign-in. New in this release:
+
+- Added "Test connection": checks whether the saved cookie actually
+  authenticates right now (`GRApi:testConnection`, GET
+  `/review/edit/1`, which redirects an unauthenticated request to
+  `/user/new` - confirmed live against the real site), distinct from
+  just being able to reach goodreads.com at all.
+
+## 1.2.0-rc4
 
 - Added "Sign in from stock browser (on-device)…": reads a Goodreads
   session cookie straight off disk from the device's own stock web
