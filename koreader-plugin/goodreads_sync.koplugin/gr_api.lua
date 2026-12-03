@@ -126,6 +126,27 @@ function GRApi:search(query)
     return GRUtil.parseSearchResults(decoded, BASE)
 end
 
+-- Resolves a specific Goodreads book id directly (no text search), via
+-- its public book page. Used when the open book's own embedded metadata
+-- names an exact Goodreads id, which is far more reliable than a
+-- free-text title/author search - especially for series books, where a
+-- custom sort-order filename (e.g. "01 - Title") can otherwise end up
+-- in the search query and return the wrong edition or no match at all.
+-- Returns { book_id, edition_id, title, authors, goodreads_url } or nil.
+function GRApi:getBookById(book_id)
+    local code, body = request("GET", BASE .. "/book/show/" .. tostring(book_id), nil, {
+        Accept = "text/html,application/xhtml+xml",
+    })
+    if code ~= 200 then return nil end
+    return {
+        book_id = tostring(book_id),
+        edition_id = tostring(book_id),
+        title = GRUtil.scrapeOgTitle(body) or ("Goodreads #" .. tostring(book_id)),
+        authors = "",
+        goodreads_url = BASE .. "/book/show/" .. tostring(book_id),
+    }
+end
+
 -- Adds/moves `book_id` to exclusive shelf `shelf` ("to-read",
 -- "currently-reading" or "read"). Returns true/false.
 function GRApi:addToShelf(book_id, shelf)

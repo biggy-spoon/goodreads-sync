@@ -81,6 +81,42 @@ function GRUtil.scrapeCsrf(html)
     return html and html:match('name="csrf%-token"%s+content="([^"]+)"')
 end
 
+-- Pulls <meta property="og:title" content="..."> out of an HTML page -
+-- a standard Open Graph tag, present on virtually any public book page.
+function GRUtil.scrapeOgTitle(html)
+    return html and html:match('property="og:title"%s+content="([^"]+)"')
+end
+
+-- Parses KOReader's own doc_props.identifiers string - confirmed against
+-- crengine's epubfmt.cpp: one identifier per line (\n-separated), each
+-- either "scheme:value" (EPUB2, scheme from an attribute) or a bare
+-- value that itself starts with the scheme (EPUB3 convention, e.g.
+-- "isbn:..." or "urn:isbn:..."). Returns { goodreads_id = <digits> or
+-- nil, isbn = <13 or 10 digits, X allowed as the last char> or nil };
+-- never guesses past what it can confirm, so a book with no recognized
+-- identifier just yields an empty table, not a wrong one.
+function GRUtil.parseIdentifiers(raw)
+    local result = {}
+    if not raw or raw == "" then return result end
+    for line in (raw .. "\n"):gmatch("([^\n]*)\n") do
+        local lower = line:lower()
+        if not result.goodreads_id then
+            local gid = lower:match("goodreads[%-_]?i?d?:?%s*(%d+)")
+            if gid then result.goodreads_id = gid end
+        end
+        if not result.isbn then
+            local digits = line:match("[Ii][Ss][Bb][Nn][^%dXx]*([%dXx%-]+)")
+            if digits then
+                digits = digits:gsub("[%-%s]", ""):upper()
+                if digits:match("^%d%d%d%d%d%d%d%d%d%d%d%d%d$") or digits:match("^%d%d%d%d%d%d%d%d%d[%dX]$") then
+                    result.isbn = digits
+                end
+            end
+        end
+    end
+    return result
+end
+
 local EXCLUSIVE_SHELVES = { ["to-read"] = true, ["currently-reading"] = true, ["read"] = true }
 GRUtil.EXCLUSIVE_SHELVES = EXCLUSIVE_SHELVES
 

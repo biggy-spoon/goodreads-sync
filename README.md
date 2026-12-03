@@ -25,8 +25,12 @@ for exactly what it calls.
 
 ## Features
 
-- **Auto-linking**: finds the open book on Goodreads by title and author;
-  if more than one match comes back, asks you to pick.
+- **Auto-linking**: prefers a Goodreads id or ISBN embedded in the book's
+  own metadata when one is there (reliable for series books especially,
+  where a custom sort-order filename like "01 - Title" would otherwise
+  confuse a plain title/author search), falling back to a title/author
+  search on Goodreads otherwise; if more than one match comes back, asks
+  you to pick.
 - **Shelving**: Currently reading on open, Read when you finish.
 - **Progress sync**: pushes your percentage every ~10 page turns.
 - **Mismatch detection**: before moving a book to Currently reading, makes

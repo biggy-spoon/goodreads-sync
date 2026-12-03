@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.1.0-rc1 (unreleased)
+
+- **Metadata-based matching**: `ensureLinked` now prefers a Goodreads id
+  or ISBN from the book's own embedded metadata (KOReader's
+  `doc_props.identifiers`, confirmed against crengine's `epubfmt.cpp` to
+  be a `\n`-separated list of `scheme:value` entries parsed from the
+  EPUB's own `<dc:identifier>` tags) over a free-text title/author
+  search. Reported as a real problem: a series book with a custom
+  sort-order filename (e.g. "01 - Title") doesn't confuse this at all,
+  since the filename never enters into it - only `doc_props`, which
+  KOReader populates from the book's actual metadata, does.
+  `GRUtil.parseIdentifiers` (new, unit-tested) extracts a Goodreads id
+  or ISBN from that string; `GRApi:getBookById` (new) resolves an id
+  directly via the book's public page, without a text search at all.
+  An ISBN match is only trusted when it's the single result from a
+  search; zero or multiple results fall through to the existing
+  title/author search, same as a book with no identifiers at all.
+
 ## 2.0.0
 
 A configurability- and reach-focused release built from an interview on

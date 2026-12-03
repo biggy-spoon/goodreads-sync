@@ -68,6 +68,28 @@ check("bare relative path gets base + slash prepended",
     GRUtil.absoluteUrl("https://www.goodreads.com", "review/edit/1"), "https://www.goodreads.com/review/edit/1")
 check("nil url passes through as nil", GRUtil.absoluteUrl("https://www.goodreads.com", nil), nil)
 
+-- --------------------------------------------------------- scrapeOgTitle
+section("scrapeOgTitle")
+check("finds the title", GRUtil.scrapeOgTitle('<meta property="og:title" content="Dune" />'), "Dune")
+check("nil on a page without one", GRUtil.scrapeOgTitle("<html></html>"), nil)
+check("nil on nil input", GRUtil.scrapeOgTitle(nil), nil)
+
+-- ------------------------------------------------------- parseIdentifiers
+section("parseIdentifiers")
+check("reads a scheme:value goodreads identifier",
+    GRUtil.parseIdentifiers("goodreads:123456"), { goodreads_id = "123456" })
+check("reads an EPUB3-style bare goodreads identifier (no leading scheme attr)",
+    GRUtil.parseIdentifiers("some-uuid\ngoodreads:98765"), { goodreads_id = "98765" })
+check("reads a 13-digit ISBN", GRUtil.parseIdentifiers("isbn:9781234567897"), { isbn = "9781234567897" })
+check("reads a urn:isbn: form", GRUtil.parseIdentifiers("urn:isbn:9781234567897"), { isbn = "9781234567897" })
+check("reads a 10-digit ISBN with an X check digit", GRUtil.parseIdentifiers("ISBN:123456789X"), { isbn = "123456789X" })
+check("strips dashes from a formatted ISBN", GRUtil.parseIdentifiers("isbn:978-1-23-456789-7"), { isbn = "9781234567897" })
+check("reads both goodreads id and isbn from separate lines",
+    GRUtil.parseIdentifiers("goodreads:123456\nisbn:9781234567897"), { goodreads_id = "123456", isbn = "9781234567897" })
+check("ignores an identifier line it doesn't recognize", GRUtil.parseIdentifiers("urn:uuid:abc-def-123"), {})
+check("empty string gives an empty table", GRUtil.parseIdentifiers(""), {})
+check("nil gives an empty table", GRUtil.parseIdentifiers(nil), {})
+
 -- ------------------------------------------------------------ urlencode
 section("urlencode")
 check("leaves alphanumerics alone", GRUtil.urlencode("abcXYZ019"), "abcXYZ019")

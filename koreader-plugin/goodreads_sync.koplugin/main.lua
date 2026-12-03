@@ -16,6 +16,7 @@ local T = require("ffi/util").template
 
 local GRSettings = require("gr_settings")
 local GRApi = require("gr_api")
+local GRUtil = require("gr_util")
 local GRCookieReceiver = require("gr_cookie_receiver")
 local GRQueue = require("gr_queue")
 local GRLog = require("gr_log")
@@ -171,6 +172,39 @@ function GoodreadsSync:ensureLinked(callback)
     if not NetworkMgr:isConnected() then return end
 
     local props = self.ui.doc_props or {}
+
+    -- Prefer the book's own embedded metadata (a Goodreads id or ISBN, if
+    -- present) over a free-text title/author search: a custom sort-order
+    -- filename (e.g. "01 - Title") never enters into this at all, since
+    -- it only ever comes from doc_props, not the filename, and an exact
+    -- id/ISBN match avoids the wrong-edition mismatches a fuzzy search
+    -- can produce for series books in particular.
+    local ids = GRUtil.parseIdentifiers(props.identifiers)
+    if ids.goodreads_id then
+        local book = api():getBookById(ids.goodreads_id)
+        if book then
+            local saved = GRSettings:setBook(path, {
+                book_id = book.book_id, title = book.title, authors = book.authors,
+            })
+            return callback(saved, path)
+        end
+        -- A dead/renamed id shouldn't block falling through to the
+        -- ISBN or title/author paths below.
+    end
+    if ids.isbn then
+        local isbn_results = api():search(ids.isbn)
+        if isbn_results and #isbn_results == 1 then
+            local saved = GRSettings:setBook(path, {
+                book_id = isbn_results[1].book_id, title = isbn_results[1].title, authors = isbn_results[1].authors,
+            })
+            return callback(saved, path)
+        end
+        -- Zero or multiple ISBN matches: fall through to the title/
+        -- author search below rather than guess among them (an ISBN
+        -- search returning more than one hit is unusual enough that
+        -- trusting the plain-text search's own disambiguation is safer).
+    end
+
     local title = props.title or ""
     local author = props.authors
     if type(author) == "table" then author = author[1] end
