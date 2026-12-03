@@ -2,51 +2,9 @@
 
 ## 2.0.0-rc1 (unreleased)
 
-Bumped to 2.0.0 to mark how much this testing cycle (the 1.2.0-rc1
-through rc4 entries below) actually changed: an offline queue, a
-settings submenu, pause/per-book-exclude, a gesture-assignable manual
-sync, and on-device sign-in. New in this release:
-
-- Added "Test connection": checks whether the saved cookie actually
-  authenticates right now (`GRApi:testConnection`, GET
-  `/review/edit/1`, which redirects an unauthenticated request to
-  `/user/new` - confirmed live against the real site), distinct from
-  just being able to reach goodreads.com at all.
-
-## 1.2.0-rc4
-
-- Added "Sign in from stock browser (on-device)…": reads a Goodreads
-  session cookie straight off disk from the device's own stock web
-  browser (`gr_browser_cookies.lua`, new), instead of needing a
-  desktop browser extension or pasting a cookie by hand. Works because
-  KOReader has full filesystem access on the device: `HttpOnly`
-  (which blocks JavaScript from reading a cookie) is a browser-engine
-  restriction, not a filesystem one, so it doesn't apply here. Requires
-  having signed in to goodreads.com in the stock browser at least once.
-  Confirmed on a jailbroken Kindle: the stock "Experimental Browser" is
-  Chromium-based, its cookie database lives at
-  `/var/local/browser/cookies`, and the cookies this plugin needs
-  (`_session_id2`, `at-main`, etc.) are stored unencrypted there.
-
-## 1.2.0-rc3
-
-- "Sync this book now" is now registered with KOReader's Dispatcher
-  (`onDispatcherRegisterActions`), so it can be assigned to a gesture,
-  a Profile, or a customized toolbar button, the same way KOReader's
-  own kosync plugin exposes its manual "push progress" action.
-
-## 1.2.0-rc2
-
-- Added "Sync this book now": a manual, menu-triggered sync that flushes
-  the offline queue, then shelves and pushes progress for the open book
-  right away, bypassing both the push-every-N-pages cadence and the
-  "skip if unchanged" percent check. `pushProgress` gained a `force`
-  parameter for this.
-
-## 1.2.0-rc1
-
-New configurability, built from an interview on what should be
-adjustable:
+Bumped to 2.0.0: a configurability- and reach-focused release built
+from an interview on what should be adjustable, consolidating what had
+been tracked as 1.2.0-rc1 through rc4 into one entry.
 
 - **Offline queue** (`gr_queue.lua`, new): when a push can't be sent
   because you're offline, the latest intended state for that book
@@ -60,13 +18,38 @@ adjustable:
   On-hold shelf name mapping (KOReader's On-hold status has no
   built-in Goodreads equivalent; this lets you point it at a custom
   exclusive shelf on your account), and a verbose-logging toggle for
-  easier `crash.log` debugging going forward.
+  easier `crash.log` debugging going forward. `gr_log.lua` (new): a
+  thin logger wrapper gated on that setting, used in `gr_api.lua`'s
+  request path.
 - **Pause sync**: a master switch, independent of being signed in,
   that stops all activity without touching your cookie or book links.
 - **Per-book exclude**: "Don't sync this book" in the menu, for a book
   you don't want touching your Goodreads account at all.
-- `gr_log.lua` (new): a thin logger wrapper gated on the verbose
-  setting, used in `gr_api.lua`'s request path.
+- **Manual "Sync this book now"**: flushes the offline queue, then
+  shelves and pushes progress for the open book immediately, bypassing
+  both the push cadence and the "skip if unchanged" percent check
+  (`pushProgress` gained a `force` parameter for this). Registered
+  with KOReader's Dispatcher (`onDispatcherRegisterActions`), so it's
+  assignable to a gesture (Gesture manager's **Reader** section), a
+  Profile, or a customized toolbar button — the same way KOReader's
+  own kosync plugin exposes its manual "push progress" action.
+- **On-device sign-in** (`gr_browser_cookies.lua`, new): "Sign in from
+  stock browser (on-device)…" reads a Goodreads session cookie
+  straight off disk from the device's own stock web browser, instead
+  of needing a desktop browser extension or pasting a cookie by hand.
+  Works because KOReader has full filesystem access on the device:
+  `HttpOnly` (which blocks JavaScript from reading a cookie) is a
+  browser-engine restriction, not a filesystem one, so it doesn't
+  apply here. Requires having signed in to goodreads.com in the stock
+  browser at least once. Confirmed on a jailbroken Kindle: the stock
+  "Experimental Browser" is Chromium-based, its cookie database lives
+  at `/var/local/browser/cookies`, and the cookies this plugin needs
+  (`_session_id2`, `at-main`, etc.) are stored unencrypted there.
+- **Test connection**: checks whether the saved cookie actually
+  authenticates right now (`GRApi:testConnection`, GET
+  `/review/edit/1`, which redirects an unauthenticated request to
+  `/user/new` — confirmed live against the real site), distinct from
+  just being able to reach goodreads.com at all.
 
 ## 1.1.0-rc12
 
