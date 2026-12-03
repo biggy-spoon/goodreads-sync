@@ -214,8 +214,25 @@ function GoodreadsSync:ensureLinked(callback)
 
     local results = api():search(query)
     if not results or #results == 0 then
-        notify(_("Could not find this book on Goodreads."))
-        return
+        -- The embedded title field itself can be wrong (seen in practice:
+        -- a book tagged with its series name plus an unrelated number
+        -- instead of its real title) in a way no amount of query-string
+        -- cleanup can safely detect without risking a false positive on a
+        -- real, legitimately-numbered title. doc_props.series is a
+        -- separate, independent field - worth one more try with it
+        -- before giving up, since a wrong/missing title doesn't
+        -- necessarily mean a wrong/missing series name too.
+        local series = props.series
+        if type(series) == "string" and series ~= "" then
+            local series_query = (series .. " " .. author):gsub("^%s+", ""):gsub("%s+$", "")
+            if series_query ~= "" and series_query ~= query then
+                results = api():search(series_query)
+            end
+        end
+        if not results or #results == 0 then
+            notify(_("Could not find this book on Goodreads."))
+            return
+        end
     end
     if #results == 1 then
         local saved = GRSettings:setBook(path, {

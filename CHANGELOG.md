@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.2.0
+
+- **Series-name search fallback**: diagnosed a real failure case (the
+  user's Dungeon Crawler Carl #1 copy): its embedded `<dc:title>` was
+  "Dungeon Crawler Carl 33" - wrong, not derived from the filename, and
+  not something 2.1.0's identifier matching could help with either
+  (that book has only `uuid`/`calibre` identifiers, no Goodreads id or
+  ISBN). Confirmed live against goodreads.com: that title text returns
+  zero search results, while `doc_props.series` ("Dungeon Crawler
+  Carl") + author returns 5, including the correct book. No safe way
+  to detect a "wrong" title from the string alone (a real book can
+  legitimately end in a number, e.g. "1984") - instead, when the
+  title/author search comes back empty, `ensureLinked` now retries once
+  with series name + author (a separate, independently-populated
+  field) before giving up, surfacing the normal pick-from-a-list dialog
+  instead of a dead end. No change for any book whose title/author
+  search already succeeds.
+
 ## 2.1.0
 
 - **Metadata-based matching**: `ensureLinked` now prefers a Goodreads id
