@@ -105,7 +105,8 @@ function GoodreadsSync:testConnection()
     elseif result.reason == "network" then
         notify(_("Could not reach Goodreads. Check your connection."))
     else
-        notify(T(_("Unexpected response from Goodreads (HTTP %1)."), tostring(result.code)))
+        notify(T(_("Unexpected response from Goodreads (HTTP %1, redirected to: %2)."),
+            tostring(result.code), result.location ~= "" and result.location or _("(no redirect)")))
     end
 end
 

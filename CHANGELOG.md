@@ -1,6 +1,18 @@
 # Changelog
 
-## 2.0.0-rc1 (unreleased)
+## 2.0.0-rc2 (unreleased)
+
+- "Test connection" now surfaces the actual redirect `Location` on an
+  "unexpected" (non-200, non-sign-in-wall) response, instead of just
+  the HTTP code. Reported via on-device testing: an authenticated
+  request returned a 302 somewhere *other* than `/user/new` -
+  `testConnection`'s "authenticated means 200" assumption was only ever
+  confirmed for the *anonymous* case (redirects to `/user/new`); the
+  authenticated case was never actually checked against a real signed-in
+  session. Surfacing the Location lets this be diagnosed with a real
+  data point instead of guessed at again.
+
+## 2.0.0-rc1
 
 Bumped to 2.0.0: a configurability- and reach-focused release built
 from an interview on what should be adjustable, consolidating what had
