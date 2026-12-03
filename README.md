@@ -52,6 +52,12 @@ for exactly what it calls.
   overriding everything else.
 - **Pause sync**: a master on/off switch that keeps your sign-in and
   book links intact without touching Goodreads while it's off.
+- **Manual "Sync this book now"**: forces an immediate shelve + progress
+  push for the open book, bypassing the push cadence and the
+  unchanged-percent skip. Registered with KOReader's Dispatcher, so it
+  can be assigned to a gesture (Taps and gestures → Gesture manager) or
+  a Profile, the same way KOReader's own kosync plugin exposes its
+  manual push action.
 
 ## Installing the plugin
 

@@ -4,6 +4,7 @@
 -- the cookie/links/settings are kept, and gr_queue.lua for what happens
 -- offline.
 
+local Dispatcher = require("dispatcher")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local InputDialog = require("ui/widget/inputdialog")
 local ButtonDialog = require("ui/widget/buttondialog")
@@ -402,9 +403,25 @@ end
 
 -- -------------------------------------------------------------- hooks
 
+-- Makes "Sync this book now" assignable to a gesture (and visible in
+-- Profiles, toolbar customization, etc.) via KOReader's Dispatcher.
+-- reader=true restricts it to contexts with a document open, matching
+-- syncNow's own requirement.
+function GoodreadsSync:onDispatcherRegisterActions()
+    Dispatcher:registerAction("goodreadssync_sync_now", {
+        category = "none", event = "GoodreadsSyncNow",
+        title = _("Goodreads sync: sync this book now"), reader = true,
+    })
+end
+
 function GoodreadsSync:init()
+    self:onDispatcherRegisterActions()
     self.ui.menu:registerToMainMenu(self)
     self._pages_since_push = 0
+end
+
+function GoodreadsSync:onGoodreadsSyncNow()
+    self:syncNow()
 end
 
 function GoodreadsSync:onReaderReady()

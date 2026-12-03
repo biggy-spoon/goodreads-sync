@@ -1,6 +1,13 @@
 # Changelog
 
-## 1.2.0-rc2 (unreleased)
+## 1.2.0-rc3 (unreleased)
+
+- "Sync this book now" is now registered with KOReader's Dispatcher
+  (`onDispatcherRegisterActions`), so it can be assigned to a gesture,
+  a Profile, or a customized toolbar button, the same way KOReader's
+  own kosync plugin exposes its manual "push progress" action.
+
+## 1.2.0-rc2
 
 - Added "Sync this book now": a manual, menu-triggered sync that flushes
   the offline queue, then shelves and pushes progress for the open book
