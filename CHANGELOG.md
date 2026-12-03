@@ -1,6 +1,14 @@
 # Changelog
 
-## 1.2.0-rc1 (unreleased)
+## 1.2.0-rc2 (unreleased)
+
+- Added "Sync this book now": a manual, menu-triggered sync that flushes
+  the offline queue, then shelves and pushes progress for the open book
+  right away, bypassing both the push-every-N-pages cadence and the
+  "skip if unchanged" percent check. `pushProgress` gained a `force`
+  parameter for this.
+
+## 1.2.0-rc1
 
 New configurability, built from an interview on what should be
 adjustable:

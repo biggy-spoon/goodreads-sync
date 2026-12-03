@@ -210,7 +210,9 @@ function GoodreadsSync:askTakeOver(path, link, remote_shelf)
     })
 end
 
-function GoodreadsSync:pushProgress(percent)
+-- `force`: resend even if this is the same percent we last sent (used by
+-- a manual "Sync this book now", where the point is to push regardless).
+function GoodreadsSync:pushProgress(percent, force)
     if not self:isActive() then return end
     local path = self.ui and self.ui.document and self.ui.document.file
     if not path then return end
@@ -218,7 +220,7 @@ function GoodreadsSync:pushProgress(percent)
     local link = GRSettings:getBook(path)
     if not (link and link.book_id) then return end
     local whole = math.floor(percent + 0.5)
-    if link.last_percent == whole then return end
+    if not force and link.last_percent == whole then return end
     if not NetworkMgr:isConnected() then
         GRQueue.merge(path, { book_id = link.book_id, title = link.title, percent = whole })
         return
@@ -268,6 +270,35 @@ function GoodreadsSync:pushOnHold()
             notify(T(_("Could not shelve on \"%1\" - check the shelf name is exactly right."), shelf))
         end
     end)
+end
+
+-- A manual "do everything for this book, right now": flushes the queue,
+-- then shelves and pushes progress for the currently open book
+-- regardless of the push-every-N-pages cadence or whether the percent
+-- has changed since the last push.
+function GoodreadsSync:syncNow()
+    if not self:isActive() then return end
+    local doc = self.ui and self.ui.document
+    if not doc then return end
+    if self:isExcluded(doc.file) then
+        notify(_("This book is excluded from sync."))
+        return
+    end
+    self:flushQueue(false)
+    local pageno = self.view and self.view.state and self.view.state.page
+    local ok, page_count = pcall(function() return doc:getPageCount() end)
+    if pageno and ok and page_count and page_count > 0 then
+        local percent = pageno / page_count * 100
+        if percent >= 99.5 then
+            self:pushFinished()
+        else
+            self:pushCurrentlyReading()
+            self:pushProgress(percent, true)
+        end
+    else
+        self:pushCurrentlyReading()
+    end
+    notify(_("Synced with Goodreads."))
 end
 
 -- Goodreads defaults a freshly-shelved Read book to today. Offers to
@@ -511,6 +542,11 @@ function GoodreadsSync:addToMainMenu(menu_items)
                     local path = self.ui.document.file
                     GRSettings:setBook(path, { excluded = not self:isExcluded(path) })
                 end,
+            },
+            {
+                text = _("Sync this book now"),
+                enabled_func = function() return self:isActive() and self.ui.document ~= nil end,
+                callback = function() self:syncNow() end,
             },
             {
                 text = _("Shelve as Currently reading now"),
