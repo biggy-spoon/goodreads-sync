@@ -76,14 +76,14 @@ for exactly what it calls.
 1. On a computer, sign in to goodreads.com, open developer tools (F12) →
    Network, reload, click any request to goodreads.com, and copy its
    `Cookie` request header value.
-2. `Tools → Goodreads sync → Sign in by pasting a cookie…`, paste it, Save.
+2. `Tools → Goodreads sync → Sign in… → Paste a cookie…`, paste it, Save.
 
 ### Option B — the browser extension
 
 1. Load `browser-extension/` as an unpacked extension (`chrome://extensions`
    → Developer mode → "Load unpacked") in a browser where you're signed in
    to goodreads.com.
-2. On the device: `Tools → Goodreads sync → Sign in from browser
+2. On the device: `Tools → Goodreads sync → Sign in… → From browser
    extension…`. It shows an address and a 4-digit code.
 3. Open the extension's popup, type the address and code, Send.
 
@@ -96,8 +96,8 @@ extension, pairing code, or network transfer at all.
 
 1. On the device, open the stock browser (on Kindle: the "Experimental
    Browser," not KOReader) and sign in to goodreads.com there.
-2. Back in KOReader: `Tools → Goodreads sync → Sign in from stock browser
-   (on-device)…`.
+2. Back in KOReader: `Tools → Goodreads sync → Sign in… → From stock
+   browser (on-device)…`.
 
 This only works if the device's stock browser is Chromium-based and
 stores cookies unencrypted at a path this plugin knows about (currently

@@ -1,6 +1,25 @@
 # Changelog
 
-## 2.0.0-rc6 (unreleased)
+## 2.0.0-rc7 (unreleased)
+
+Holistic UX pass before finalizing 2.0.0: the menu had grown to 13 flat
+top-level items mixing sign-in methods, account toggles, per-book
+actions, and manual overrides - a lot to scan on an e-ink touch menu.
+
+- The three sign-in methods (paste/extension/stock-browser) are now
+  under one "Sign in…" entry (shows "Signed in ✓" once you are),
+  instead of three separate top-level rows.
+- The three manual shelf overrides (Currently reading/On hold/Read) are
+  now under one "Shelve as…" entry.
+- "Sync queued now" shows the pending count in its own label (e.g.
+  "Sync queued now (2 pending)") instead of being silent about whether
+  there's anything to sync.
+- Reordered the remaining top-level items so account-level actions
+  (sign in, sign out, test connection, pause) come first and per-book
+  actions (sync now, exclude, shelve, settings) follow.
+- No behavior changes - purely menu structure and labels.
+
+## 2.0.0-rc6
 
 - Reported via on-device testing: right after a fresh sign-in, a 302
   could take *two* session-rotation hops to settle, not just one -

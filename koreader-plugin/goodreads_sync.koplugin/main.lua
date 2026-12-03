@@ -584,21 +584,50 @@ function GoodreadsSync:settingsMenu()
     }
 end
 
+function GoodreadsSync:signInMenu()
+    return {
+        {
+            text = _("Paste a cookie…"),
+            callback = function() self:signIn() end,
+        },
+        {
+            text = _("From browser extension…"),
+            callback = function() self:receiveFromBrowser() end,
+        },
+        {
+            text = _("From stock browser (on-device)…"),
+            callback = function() self:signInFromStockBrowser() end,
+        },
+    }
+end
+
+function GoodreadsSync:shelveMenu()
+    return {
+        {
+            text = _("Currently reading"),
+            enabled_func = function() return self:isActive() and self.ui.document ~= nil end,
+            callback = function() self:pushCurrentlyReading() end,
+        },
+        {
+            text = _("On hold"),
+            enabled_func = function() return self:isActive() and self.ui.document ~= nil and GRSettings:getOnHoldShelfName() ~= "" end,
+            callback = function() self:pushOnHold() end,
+        },
+        {
+            text = _("Read"),
+            enabled_func = function() return self:isActive() and self.ui.document ~= nil end,
+            callback = function() self:pushFinished() end,
+        },
+    }
+end
+
 function GoodreadsSync:addToMainMenu(menu_items)
     menu_items.goodreads_sync = {
         text = _("Goodreads sync"),
         sub_item_table = {
             {
-                text_func = function() return GRSettings:hasCookie() and _("Signed in (paste cookie again)") or _("Sign in by pasting a cookie…") end,
-                callback = function() self:signIn() end,
-            },
-            {
-                text = _("Sign in from browser extension…"),
-                callback = function() self:receiveFromBrowser() end,
-            },
-            {
-                text = _("Sign in from stock browser (on-device)…"),
-                callback = function() self:signInFromStockBrowser() end,
+                text_func = function() return GRSettings:hasCookie() and _("Signed in ✓") or _("Sign in…") end,
+                sub_item_table = self:signInMenu(),
             },
             {
                 text = _("Sign out"),
@@ -616,6 +645,11 @@ function GoodreadsSync:addToMainMenu(menu_items)
                 callback = function() GRSettings:setSyncPaused(not GRSettings:isSyncPaused()) end,
             },
             {
+                text = _("Sync this book now"),
+                enabled_func = function() return self:isActive() and self.ui.document ~= nil end,
+                callback = function() self:syncNow() end,
+            },
+            {
                 text_func = function()
                     return self:isExcluded(self.ui.document and self.ui.document.file)
                         and _("Sync this book") or _("Don't sync this book")
@@ -627,27 +661,15 @@ function GoodreadsSync:addToMainMenu(menu_items)
                 end,
             },
             {
-                text = _("Sync this book now"),
-                enabled_func = function() return self:isActive() and self.ui.document ~= nil end,
-                callback = function() self:syncNow() end,
+                text = _("Shelve as…"),
+                sub_item_table = self:shelveMenu(),
             },
             {
-                text = _("Shelve as Currently reading now"),
-                enabled_func = function() return self:isActive() and self.ui.document ~= nil end,
-                callback = function() self:pushCurrentlyReading() end,
-            },
-            {
-                text = _("Shelve as On hold now"),
-                enabled_func = function() return self:isActive() and self.ui.document ~= nil and GRSettings:getOnHoldShelfName() ~= "" end,
-                callback = function() self:pushOnHold() end,
-            },
-            {
-                text = _("Shelve as Read now"),
-                enabled_func = function() return self:isActive() and self.ui.document ~= nil end,
-                callback = function() self:pushFinished() end,
-            },
-            {
-                text = _("Sync queued now"),
+                text_func = function()
+                    local n = 0
+                    for _ in pairs(GRSettings:getQueue()) do n = n + 1 end
+                    return n > 0 and T(_("Sync queued now (%1 pending)"), n) or _("Sync queued now")
+                end,
                 enabled_func = function() return self:isActive() end,
                 callback = function() self:flushQueue(true) end,
             },
