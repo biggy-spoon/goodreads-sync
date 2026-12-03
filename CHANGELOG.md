@@ -1,6 +1,18 @@
 # Changelog
 
-## 2.0.0-rc5 (unreleased)
+## 2.0.0-rc6 (unreleased)
+
+- Reported via on-device testing: right after a fresh sign-in, a 302
+  could take *two* session-rotation hops to settle, not just one -
+  `request()` only followed one before giving up, so "Test connection"
+  reported failure on the first try and succeeded on an immediate
+  second try (the first call had already rotated the cookie, so the
+  next one started from a settled session). Raised the bound from 1 to
+  3 retries (`MAX_ROTATION_RETRIES`) - still bounded, so an endpoint
+  that genuinely never settles (book id 1) still terminates quickly and
+  reports failure rather than retrying forever.
+
+## 2.0.0-rc5
 
 - Fixed rc4's fallback: with no book linked yet, it fell straight back
   to the same problematic id 1, reintroducing the exact loop rc4 fixed
