@@ -55,9 +55,10 @@ for exactly what it calls.
 - **Manual "Sync this book now"**: forces an immediate shelve + progress
   push for the open book, bypassing the push cadence and the
   unchanged-percent skip. Registered with KOReader's Dispatcher, so it
-  can be assigned to a gesture (Taps and gestures → Gesture manager) or
-  a Profile, the same way KOReader's own kosync plugin exposes its
-  manual push action.
+  can be assigned to a gesture (Taps and gestures → Gesture manager,
+  under the **Reader** section — it only applies with a book open) or a
+  Profile, the same way KOReader's own kosync plugin exposes its manual
+  push action.
 
 ## Installing the plugin
 
