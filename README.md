@@ -36,8 +36,10 @@ for exactly what it calls.
 - **Finished-date editing**: offers to back-date a book shelved as Read,
   instead of leaving Goodreads' default of "today".
 - **Star rating**: prompts for 1-5 stars once a book is shelved as Read.
-- **Two sign-in paths**: paste a cookie by hand, or receive it from the
-  companion browser extension over your local network.
+- **Three sign-in paths**: paste a cookie by hand, receive it from the
+  companion browser extension over your local network, or (on devices
+  that have one) read it straight off disk from the device's own stock
+  web browser — no pairing, no leaving the device at all.
 - **Offline queue**: if you're not connected when a push would happen, the
   *latest* intended state for that book (shelf/progress/rating/date) is
   queued instead of lost, and persists across restarts. It's replayed
@@ -85,8 +87,27 @@ for exactly what it calls.
    extension…`. It shows an address and a 4-digit code.
 3. Open the extension's popup, type the address and code, Send.
 
-Either way, the cookie eventually expires; repeat the steps above when
-pushes silently stop working.
+### Option C — the stock web browser (on-device, no pairing)
+
+Some e-readers (confirmed on a jailbroken Kindle) ship their own stock web
+browser, and KOReader runs with full filesystem access on the same
+device — so it can read that browser's own cookie file directly, with no
+extension, pairing code, or network transfer at all.
+
+1. On the device, open the stock browser (on Kindle: the "Experimental
+   Browser," not KOReader) and sign in to goodreads.com there.
+2. Back in KOReader: `Tools → Goodreads sync → Sign in from stock browser
+   (on-device)…`.
+
+This only works if the device's stock browser is Chromium-based and
+stores cookies unencrypted at a path this plugin knows about (currently
+just the Kindle's `/var/local/browser/cookies`); see
+[`gr_browser_cookies.lua`](koreader-plugin/goodreads_sync.koplugin/gr_browser_cookies.lua).
+If it fails, the menu action says why (file not found, not signed in
+there yet, etc.) rather than guessing.
+
+Whichever way you sign in, the cookie eventually expires; repeat the
+relevant steps above when pushes silently stop working.
 
 ## Tests
 

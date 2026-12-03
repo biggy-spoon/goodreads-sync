@@ -1,6 +1,21 @@
 # Changelog
 
-## 1.2.0-rc3 (unreleased)
+## 1.2.0-rc4 (unreleased)
+
+- Added "Sign in from stock browser (on-device)…": reads a Goodreads
+  session cookie straight off disk from the device's own stock web
+  browser (`gr_browser_cookies.lua`, new), instead of needing a
+  desktop browser extension or pasting a cookie by hand. Works because
+  KOReader has full filesystem access on the device: `HttpOnly`
+  (which blocks JavaScript from reading a cookie) is a browser-engine
+  restriction, not a filesystem one, so it doesn't apply here. Requires
+  having signed in to goodreads.com in the stock browser at least once.
+  Confirmed on a jailbroken Kindle: the stock "Experimental Browser" is
+  Chromium-based, its cookie database lives at
+  `/var/local/browser/cookies`, and the cookies this plugin needs
+  (`_session_id2`, `at-main`, etc.) are stored unencrypted there.
+
+## 1.2.0-rc3
 
 - "Sync this book now" is now registered with KOReader's Dispatcher
   (`onDispatcherRegisterActions`), so it can be assigned to a gesture,

@@ -95,6 +95,29 @@ function GoodreadsSync:receiveFromBrowser()
     end)
 end
 
+-- Reads a Goodreads cookie straight off disk from the device's own stock
+-- web browser (see gr_browser_cookies.lua) - no pairing, no extension,
+-- no leaving the device at all. Requires having signed in to
+-- goodreads.com in that browser at least once.
+function GoodreadsSync:signInFromStockBrowser()
+    local GRBrowserCookies = require("gr_browser_cookies")
+    local cookie, err = GRBrowserCookies.read("goodreads.com")
+    if not cookie then
+        local reasons = {
+            ["not-found"] = _("No stock browser cookie file was found on this device."),
+            ["copy-failed"] = _("Could not read the stock browser's cookie file."),
+            ["open-failed"] = _("Could not open the stock browser's cookie database."),
+            ["query-failed"] = _("Could not query the stock browser's cookie database."),
+            ["empty"] = _("Not signed in to goodreads.com in the stock browser yet."),
+        }
+        notify(reasons[err] or _("Could not read a cookie from the stock browser."))
+        return
+    end
+    GRSettings:setCookie(GRApi.cleanCookie(cookie))
+    api():resetCsrfToken()
+    notify(_("Goodreads cookie read from the stock browser and saved."))
+end
+
 -- ------------------------------------------------------------- book link
 
 -- Finds (or asks the user to pick) the Goodreads book for the currently
@@ -538,6 +561,10 @@ function GoodreadsSync:addToMainMenu(menu_items)
             {
                 text = _("Sign in from browser extension…"),
                 callback = function() self:receiveFromBrowser() end,
+            },
+            {
+                text = _("Sign in from stock browser (on-device)…"),
+                callback = function() self:signInFromStockBrowser() end,
             },
             {
                 text = _("Sign out"),
