@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.1.0-rc1 (unreleased)
+## 2.1.0
 
 - **Metadata-based matching**: `ensureLinked` now prefers a Goodreads id
   or ISBN from the book's own embedded metadata (KOReader's
